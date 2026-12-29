@@ -7,7 +7,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf,ico
 version = 1.0
 
-requirements = python3,kivy,sympy
+requirements = python.3.10,kivy,sympy
 
 orientation = portrait
 fullscreen = 0
