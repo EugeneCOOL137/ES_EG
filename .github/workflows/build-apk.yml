@@ -9,23 +9,19 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     container:
-      image: kivy/buildozer:latest
+      image: kivy/buildozer:1.5.0
       options: --user root
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Install dependencies
-      run: |
-        apt-get update
-        apt-get install -y sudo
-        pip3 install --upgrade pip
-        pip3 install "cython<3"
-
-    - name: Patch buildozer (fix build-tools version)
+    - name: Patch buildozer (fix root prompt and build-tools)
       run: |
         BUILDIZER_PATH=$(python3 -c "import buildozer; import os; print(os.path.dirname(buildozer.__file__))")
+        # Заклеиваем утке рот: заменяем вопрос на автоматическое "да"
+        sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py
+        # Фиксим версию build-tools
         sed -i 's/38.0.0rc2/34.0.0/g' $BUILDIZER_PATH/targets/android.py || true
 
     - name: Build APK
