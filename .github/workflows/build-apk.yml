@@ -8,21 +8,75 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    container:
-      image: kivy/buildozer:1.5.0
-      options: --user root
+    env:
+      BUILDOZER_ALLOW_ROOT: 1 # Заклеиваем утке-рутке рот
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Patch buildozer (fix root prompt and build-tools)
+    - name: Increase swap space (prevent OOM)
+      run: |
+        sudo fallocate -l 4G /swapfile
+        sudo chmod 600 /swapfile
+        sudo mkswap /swapfile
+        sudo swapon /swapfile
+        free -h
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Set up Java 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev wget
+
+    - name: Install buildozer and cython
+      run: |
+        pip3 install "buildozer==1.5.0" "cython==0.29.37"
+
+    - name: Patch buildozer
       run: |
         BUILDIZER_PATH=$(python3 -c "import buildozer; import os; print(os.path.dirname(buildozer.__file__))")
-        # Заклеиваем утке рот: заменяем вопрос на автоматическое "да"
-        sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py
         # Фиксим версию build-tools
         sed -i 's/38.0.0rc2/34.0.0/g' $BUILDIZER_PATH/targets/android.py || true
+        # На всякий случай тоже заклеиваем утке рот в коде
+        sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py || true
+
+    - name: Pre-download Android NDK
+      run: |
+        mkdir -p /home/runner/.buildozer/android/platform
+        cd /home/runner/.buildozer/android/platform
+        if [ ! -f "android-ndk-r25b-linux.zip" ]; then
+          wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
+          unzip -q android-ndk-r25b-linux.zip
+          mv android-ndk-r25b android-ndk-25b
+          rm android-ndk-r25b-linux.zip
+        fi
+
+    - name: Pre-install Android SDK
+      run: |
+        SDK_DIR=/home/runner/.buildozer/android/platform/android-sdk
+        mkdir -p $SDK_DIR/cmdline-tools
+        cd $SDK_DIR/cmdline-tools
+        if [ ! -f "commandlinetools-linux-11076708_latest.zip" ]; then
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip
+          mv cmdline-tools latest
+          rm commandlinetools-linux-11076708_latest.zip
+        fi
+        yes | $SDK_DIR/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_DIR "build-tools;34.0.0" "platforms;android-33" "platform-tools" || true
+        ln -sf $SDK_DIR/build-tools/34.0.0/aidl /usr/local/bin/aidl
+        mkdir -p $SDK_DIR/tools/bin
+        ln -sf $SDK_DIR/cmdline-tools/latest/bin/sdkmanager $SDK_DIR/tools/bin/sdkmanager
 
     - name: Build APK
       run: buildozer android debug
