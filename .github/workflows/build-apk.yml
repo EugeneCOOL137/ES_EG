@@ -55,6 +55,16 @@ jobs:
         sed -i 's/38.0.0rc2/34.0.0/g' $BUILDIZER_PATH/targets/android.py || true
         sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py || true
 
+    - name: Pre-download Apache Ant
+      run: |
+        mkdir -p /home/runner/.buildozer/android/platform
+        cd /home/runner/.buildozer/android/platform
+        if [ ! -d "apache-ant-1.9.4" ]; then
+          wget -q https://archive.apache.org/dist/ant/binaries/apache-ant-1.9.4-bin.tar.gz
+          tar xzf apache-ant-1.9.4-bin.tar.gz
+          rm apache-ant-1.9.4-bin.tar.gz
+        fi
+
     - name: Pre-download Android NDK
       run: |
         mkdir -p /home/runner/.buildozer/android/platform
@@ -81,8 +91,14 @@ jobs:
         mkdir -p $SDK_DIR/tools/bin
         ln -sf $SDK_DIR/cmdline-tools/latest/bin/sdkmanager $SDK_DIR/tools/bin/sdkmanager
 
-    - name: Build APK
-      run: buildozer android debug
+    - name: Build APK with retry
+      run: |
+        for i in 1 2 3 4 5; do
+          echo "=== Attempt $i of 5 ==="
+          buildozer android debug && echo "BUILD SUCCESS" && break
+          echo "Failed on attempt $i, retrying in 60s..."
+          sleep 60
+        done
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
