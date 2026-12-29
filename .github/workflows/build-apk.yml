@@ -57,6 +57,9 @@ jobs:
         rm commandlinetools-linux-11076708_latest.zip
         yes | $SDK_DIR/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_DIR "build-tools;34.0.0" "platforms;android-33" "platform-tools"
         ln -sf $SDK_DIR/build-tools/34.0.0/aidl /usr/local/bin/aidl
+        # Создаём симлинк для Buildozer
+        mkdir -p $SDK_DIR/tools/bin
+        ln -sf $SDK_DIR/cmdline-tools/latest/bin/sdkmanager $SDK_DIR/tools/bin/sdkmanager
 
     - name: Build APK
       run: buildozer android debug
