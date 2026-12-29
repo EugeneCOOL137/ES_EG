@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     env:
-      BUILDOZER_ALLOW_ROOT: 1 # Заклеиваем утке-рутке рот
+      BUILDOZER_ALLOW_ROOT: 1
 
     steps:
     - name: Checkout code
@@ -17,7 +17,7 @@ jobs:
 
     - name: Increase swap space (prevent OOM)
       run: |
-        sudo fallocate -l 4G /swapfile
+        sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
         sudo chmod 600 /swapfile
         sudo mkswap /swapfile
         sudo swapon /swapfile
@@ -46,9 +46,7 @@ jobs:
     - name: Patch buildozer
       run: |
         BUILDIZER_PATH=$(python3 -c "import buildozer; import os; print(os.path.dirname(buildozer.__file__))")
-        # Фиксим версию build-tools
         sed -i 's/38.0.0rc2/34.0.0/g' $BUILDIZER_PATH/targets/android.py || true
-        # На всякий случай тоже заклеиваем утке рот в коде
         sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py || true
 
     - name: Pre-download Android NDK
