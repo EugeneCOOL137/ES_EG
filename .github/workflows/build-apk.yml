@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       BUILDOZER_ALLOW_ROOT: 1
+      P4A_JOBS: 1
+      NDK_JOBS: 1
 
     steps:
     - name: Checkout code
@@ -17,11 +19,8 @@ jobs:
 
     - name: Increase swap space (prevent OOM)
       run: |
-        # Отключаем старый swap если есть
         sudo swapoff -a 2>/dev/null || true
-        # Удаляем старый файл если есть
         sudo rm -f /swapfile 2>/dev/null || true
-        # Создаем новый swap-файл
         sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress
         sudo chmod 600 /swapfile
         sudo mkswap /swapfile
@@ -83,6 +82,9 @@ jobs:
 
     - name: Build APK
       run: buildozer android debug
+      env:
+        P4A_JOBS: 1
+        NDK_JOBS: 1
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
