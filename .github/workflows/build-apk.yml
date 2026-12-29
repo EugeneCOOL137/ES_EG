@@ -17,7 +17,12 @@ jobs:
 
     - name: Increase swap space (prevent OOM)
       run: |
-        sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+        # Отключаем старый swap если есть
+        sudo swapoff -a 2>/dev/null || true
+        # Удаляем старый файл если есть
+        sudo rm -f /swapfile 2>/dev/null || true
+        # Создаем новый swap-файл
+        sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress
         sudo chmod 600 /swapfile
         sudo mkswap /swapfile
         sudo swapon /swapfile
