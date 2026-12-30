@@ -21,11 +21,21 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Cache buildozer downloads and builds
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.buildozer
+          .buildozer
+        key: boz-${{ hashFiles('buildozer.spec', '.github/workflows/build-apk.yml') }}
+        restore-keys: |
+          boz-
+
     - name: Increase swap space
       run: |
         sudo swapoff -a 2>/dev/null || true
         sudo rm -f /swapfile 2>/dev/null || true
-        sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress
+        sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
         sudo chmod 600 /swapfile
         sudo mkswap /swapfile
         sudo swapon /swapfile
@@ -51,57 +61,57 @@ jobs:
 
     - name: Patch buildozer
       run: |
-        BUILDIZER_PATH=$(python3 -c "import buildozer; import os; print(os.path.dirname(buildozer.__file__))")
-        sed -i 's/38.0.0rc2/34.0.0/g' $BUILDIZER_PATH/targets/android.py || true
-        sed -i 's/cont = input.*/cont = "y"/g' $BUILDIZER_PATH/__init__.py || true
+        B=$(python3 -c "import buildozer,os;print(os.path.dirname(buildozer.__file__))")
+        sed -i 's/38.0.0rc2/34.0.0/g' $B/targets/android.py || true
+        sed -i 's/cont = input.*/cont = "y"/g' $B/__init__.py || true
 
-    - name: Pre-download Apache Ant
+    - name: Pre-download Ant, NDK, SDK (with retries)
       run: |
-        mkdir -p /home/runner/.buildozer/android/platform
-        cd /home/runner/.buildozer/android/platform
+        dl() {
+          for i in 1 2 3 4 5; do
+            wget -q --timeout=60 --tries=3 "$1" && return 0
+            echo "Network fail, retry $i for $1"
+            sleep 20
+          done
+          return 1
+        }
+        P=/home/runner/.buildozer/android/platform
+        mkdir -p $P
+        cd $P
         if [ ! -d "apache-ant-1.9.4" ]; then
-          wget -q https://archive.apache.org/dist/ant/binaries/apache-ant-1.9.4-bin.tar.gz
-          tar xzf apache-ant-1.9.4-bin.tar.gz
-          rm apache-ant-1.9.4-bin.tar.gz
+          dl https://archive.apache.org/dist/ant/binaries/apache-ant-1.9.4-bin.tar.gz
+          tar xzf apache-ant-1.9.4-bin.tar.gz && rm apache-ant-1.9.4-bin.tar.gz
         fi
-
-    - name: Pre-download Android NDK
-      run: |
-        mkdir -p /home/runner/.buildozer/android/platform
-        cd /home/runner/.buildozer/android/platform
         if [ ! -d "android-ndk-r25b" ]; then
-          wget -q https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
-          unzip -q android-ndk-r25b-linux.zip
-          rm android-ndk-r25b-linux.zip
+          dl https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
+          unzip -q android-ndk-r25b-linux.zip && rm android-ndk-r25b-linux.zip
         fi
-
-    - name: Pre-install Android SDK
-      run: |
-        SDK_DIR=/home/runner/.buildozer/android/platform/android-sdk
-        mkdir -p $SDK_DIR/cmdline-tools
-        cd $SDK_DIR/cmdline-tools
+        SDK=$P/android-sdk
+        mkdir -p $SDK/cmdline-tools
+        cd $SDK/cmdline-tools
         if [ ! -d "latest" ]; then
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          dl https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q commandlinetools-linux-11076708_latest.zip
-          mv cmdline-tools latest
-          rm commandlinetools-linux-11076708_latest.zip
+          mv cmdline-tools latest && rm commandlinetools-linux-11076708_latest.zip
         fi
-        yes | $SDK_DIR/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK_DIR "build-tools;34.0.0" "platforms;android-33" "platform-tools" || true
-        ln -sf $SDK_DIR/build-tools/34.0.0/aidl /usr/local/bin/aidl
-        mkdir -p $SDK_DIR/tools/bin
-        ln -sf $SDK_DIR/cmdline-tools/latest/bin/sdkmanager $SDK_DIR/tools/bin/sdkmanager
+        for i in 1 2 3; do
+          yes | $SDK/cmdline-tools/latest/bin/sdkmanager --sdk_root=$SDK "build-tools;34.0.0" "platforms;android-33" "platform-tools" && break
+          sleep 20
+        done
+        sudo ln -sf $SDK/build-tools/34.0.0/aidl /usr/local/bin/aidl
+        mkdir -p $SDK/tools/bin
+        ln -sf $SDK/cmdline-tools/latest/bin/sdkmanager $SDK/tools/bin/sdkmanager
 
     - name: Build APK with retry
       run: |
+        rm -rf .buildozer/android/platform/build-*/build/venv
         for i in 1 2 3 4 5; do
           echo "=== Attempt $i of 5 ==="
-          buildozer android debug && echo "BUILD SUCCESS" && break
-          echo "Failed on attempt $i, retrying in 60s..."
+          if buildozer android debug; then
+            echo "BUILD SUCCESS"
+            exit 0
+          fi
+          echo "Failed, retry in 60s..."
           sleep 60
         done
-
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: ES_EG-Android-APK
-        path: bin/*.apk
+        echo "ALL ATTEM
